@@ -18,8 +18,8 @@
           "target_cover": "Target Physical Shade",
           "window_direction": "Window Facing Direction",
           "azimuth_tolerance": "Window Field of View Half-Angle (Degrees)",
-          "elevation_low_threshold": "Low Solar Elevation Cutoff (\u00b0)",
-          "elevation_high_threshold": "High Solar Elevation Cutoff (\u00b0)",
+          "elevation_low_threshold": "Low Solar Elevation Cutoff (°)",
+          "elevation_high_threshold": "High Solar Elevation Cutoff (°)",
           "tracking_start_time": "Tracking Start Time",
           "tracking_end_time": "Tracking End Time",
           "position_change_sensitivity": "Position Move Sensitivity (Minimum % Change)",
@@ -100,8 +100,8 @@
           "target_covers": "Member Shades",
           "window_direction": "Window Facing Direction",
           "azimuth_tolerance": "Window Field of View Half-Angle (Degrees)",
-          "elevation_low_threshold": "Low Solar Elevation Cutoff (\u00b0)",
-          "elevation_high_threshold": "High Solar Elevation Cutoff (\u00b0)",
+          "elevation_low_threshold": "Low Solar Elevation Cutoff (°)",
+          "elevation_high_threshold": "High Solar Elevation Cutoff (°)",
           "tracking_start_time": "Tracking Start Time",
           "tracking_end_time": "Tracking End Time",
           "position_change_sensitivity": "Position Move Sensitivity (Minimum % Change)",
@@ -169,12 +169,13 @@
           "target_cover": "The physical cover entity that supports tilt commands."
         },
         "menu_options": {
-          "solar_tracking": "\u2600\ufe0f Solar Tracking & Window Geometry",
-          "schedules": "\u23f0 Automated Open & Close Schedules",
-          "tilt_control": "\ud83c\udf9a\ufe0f Tilt & Slat Interception",
-          "battery": "\ud83d\udd0b Battery Calibration & Alerts",
-          "shade_behavior": "\u2699\ufe0f Shade Behavior & Manual Override",
-          "all_settings": "\ud83d\udccb All Settings (Single Page)"
+          "solar_tracking": "☀️ Solar Tracking & Window Geometry",
+          "schedules": "⏰ Automated Open & Close Schedules",
+          "weekly_schedule": "📅 Weekly & Weekend Schedule Overrides (Optional)",
+          "tilt_control": "🎚️ Tilt & Slat Interception",
+          "battery": "🔋 Battery Calibration & Alerts",
+          "shade_behavior": "⚙️ Shade Behavior & Manual Override",
+          "all_settings": "📋 All Settings (Single Page)"
         }
       },
       "solar_tracking": {
@@ -183,8 +184,8 @@
         "data": {
           "window_direction": "Window Facing Direction",
           "azimuth_tolerance": "Window Field of View Half-Angle (Degrees)",
-          "elevation_low_threshold": "Low Solar Elevation Cutoff (\u00b0)",
-          "elevation_high_threshold": "High Solar Elevation Cutoff (\u00b0)",
+          "elevation_low_threshold": "Low Solar Elevation Cutoff (°)",
+          "elevation_high_threshold": "High Solar Elevation Cutoff (°)",
           "tracking_start_time": "Tracking Start Time",
           "tracking_end_time": "Tracking End Time",
           "position_change_sensitivity": "Position Move Sensitivity (Minimum % Change)",
@@ -276,8 +277,8 @@
           "target_cover": "Target Physical Shade",
           "window_direction": "Window Facing Direction",
           "azimuth_tolerance": "Window Field of View Half-Angle (Degrees)",
-          "elevation_low_threshold": "Low Solar Elevation Cutoff (\u00b0)",
-          "elevation_high_threshold": "High Solar Elevation Cutoff (\u00b0)",
+          "elevation_low_threshold": "Low Solar Elevation Cutoff (°)",
+          "elevation_high_threshold": "High Solar Elevation Cutoff (°)",
           "tracking_start_time": "Tracking Start Time",
           "tracking_end_time": "Tracking End Time",
           "position_change_sensitivity": "Position Move Sensitivity (Minimum % Change)",
@@ -328,7 +329,46 @@
           "battery_low_threshold": "Battery percentage threshold triggering low-battery diagnostics and notifications.",
           "hide_underlying": "Automatically hide physical member or target covers from dashboards and voice assistants."
         }
+      },
+      "weekly_schedule": {
+        "title": "Weekly & Weekend Schedule",
+        "description": "Select days of the week to customize open, close, and sun tracking times (currently customized: {configured_days}).",
+        "data": {
+          "days": "Days of Week",
+          "action": "Action"
+        },
+        "data_description": {
+          "days": "Choose one or more days (e.g. Saturday and Sunday) to override or reset.",
+          "action": "Configure custom times/toggles for the selected days, or reset them to the default schedule."
+        }
+      },
+      "weekly_schedule_days": {
+        "title": "Configure Schedule for {days}",
+        "description": "Set custom morning open, evening close, and sun tracking settings for {days}.",
+        "data": {
+          "enable_auto_open": "Enable Scheduled Morning Open",
+          "auto_open_time": "Scheduled Open Time",
+          "auto_open_position": "Scheduled Open Target Position (%)",
+          "enable_auto_close": "Enable Scheduled Evening Close",
+          "auto_close_time": "Scheduled Close Time",
+          "enable_sun_tracking": "Enable Sun Tracking",
+          "tracking_start_time": "Tracking Start Time",
+          "tracking_end_time": "Tracking End Time"
+        },
+        "data_description": {
+          "enable_auto_open": "Automatically open shade on {days} at the scheduled time.",
+          "auto_open_time": "Scheduled morning time to open the shade on {days}.",
+          "auto_open_position": "Target position percentage for morning opening on {days}.",
+          "enable_auto_close": "Automatically close shade on {days} at the scheduled time.",
+          "auto_close_time": "Scheduled evening time to close the shade on {days}.",
+          "enable_sun_tracking": "Allow solar tracking adjustments on {days}.",
+          "tracking_start_time": "Earliest time of day to permit sun tracking on {days}.",
+          "tracking_end_time": "Latest time of day before sun tracking stops on {days}."
+        }
       }
+    },
+    "error": {
+      "no_days_selected": "Please select at least one day of the week."
     }
   },
   "services": {

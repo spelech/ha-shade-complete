@@ -45,6 +45,7 @@ from .const import (
     CONF_TRACKING_START_TIME,
     CONF_TRAVEL_TIME_SECONDS,
     CONF_WEATHER_ENTITY,
+    CONF_WEEKLY_SCHEDULE,
     CONF_WINDOW_DIRECTION,
     DEFAULT_AUTO_CLOSE_TIME,
     DEFAULT_AUTO_OPEN_POSITION,
@@ -76,6 +77,9 @@ from .const import (
     MODE_GROUP,
     MODE_SMART_SHADE,
     MODE_TILT_ONLY,
+    WEEKDAY_LABELS,
+    WEEKDAYS,
+    WEEKEND_DAYS,
 )
 
 DIRECTION_OPTIONS = [
@@ -96,6 +100,26 @@ DIRECTION_OPTIONS = [
     {"value": "NW", "label": "Northwest (315°)"},
     {"value": "NNW", "label": "North-Northwest (337.5°)"},
 ]
+
+WEEKDAY_OPTIONS = [{"value": day, "label": WEEKDAY_LABELS[day]} for day in WEEKDAYS]
+
+WEEKLY_ACTION_OPTIONS = [
+    {"value": "configure", "label": "Configure / Override Selected Days"},
+    {"value": "clear", "label": "Reset Selected Days to Default Schedule"},
+]
+
+
+def _weekday_selector(
+    mode: selector.SelectSelectorMode = selector.SelectSelectorMode.DROPDOWN,
+) -> selector.SelectSelector:
+    """Build a multi-select weekday selector."""
+    return selector.SelectSelector(
+        selector.SelectSelectorConfig(
+            options=WEEKDAY_OPTIONS,
+            multiple=True,
+            mode=mode,
+        )
+    )
 
 
 class ShadeCompleteConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -476,6 +500,7 @@ class ShadeCompleteOptionsFlow(config_entries.OptionsFlow):
         super().__init__()
         self._entry = config_entry
         self._options: dict[str, Any] = dict(config_entry.options) if config_entry else {}
+        self._selected_days: list[str] = []
         if config_entry is not None:
             self.handler = getattr(config_entry, "entry_id", "test_entry")
 
@@ -511,7 +536,7 @@ class ShadeCompleteOptionsFlow(config_entries.OptionsFlow):
                 ),
             )
 
-        menu_options = ["solar_tracking", "schedules", "tilt_control"]
+        menu_options = ["solar_tracking", "schedules", "weekly_schedule", "tilt_control"]
         if mode == MODE_SMART_SHADE:
             menu_options.append("battery")
         menu_options.append("shade_behavior")
@@ -676,6 +701,170 @@ class ShadeCompleteOptionsFlow(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="schedules", data_schema=schema)
+
+    async def async_step_weekly_schedule(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Select days of the week to customize or reset."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            selected = [d for d in user_input.get("days", []) if d in WEEKDAYS]
+            action = user_input.get("action", "configure")
+            if not selected:
+                errors["days"] = "no_days_selected"
+            elif action == "clear":
+                data = self._get_merged_data()
+                weekly = {
+                    k: dict(v)
+                    for k, v in (data.get(CONF_WEEKLY_SCHEDULE) or {}).items()
+                    if isinstance(v, dict)
+                }
+                for day in selected:
+                    weekly.pop(day, None)
+                self._options[CONF_WEEKLY_SCHEDULE] = weekly
+                return self.async_create_entry(title="", data=self._options)
+            else:
+                self._selected_days = selected
+                return await self.async_step_weekly_schedule_days()
+
+        data = self._get_merged_data()
+        existing_weekly = data.get(CONF_WEEKLY_SCHEDULE) or {}
+        configured_summary = (
+            ", ".join(WEEKDAY_LABELS[d] for d in WEEKDAYS if d in existing_weekly) or "None"
+        )
+
+        schema = vol.Schema(
+            {
+                vol.Required("days", default=WEEKEND_DAYS): _weekday_selector(
+                    mode=selector.SelectSelectorMode.LIST
+                ),
+                vol.Required("action", default="configure"): selector.SelectSelector(
+                    selector.SelectSelectorConfig(
+                        options=WEEKLY_ACTION_OPTIONS,
+                        mode=selector.SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="weekly_schedule",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"configured_days": configured_summary},
+        )
+
+    async def async_step_weekly_schedule_days(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Configure schedule overrides for the selected days of the week."""
+        if not self._selected_days:
+            self._selected_days = list(WEEKEND_DAYS)
+
+        data = self._get_merged_data()
+        existing_weekly = data.get(CONF_WEEKLY_SCHEDULE) or {}
+
+        if user_input is not None:
+            weekly = {k: dict(v) for k, v in existing_weekly.items() if isinstance(v, dict)}
+            day_override = {
+                CONF_ENABLE_AUTO_OPEN: bool(user_input[CONF_ENABLE_AUTO_OPEN]),
+                CONF_AUTO_OPEN_TIME: user_input[CONF_AUTO_OPEN_TIME],
+                CONF_AUTO_OPEN_POSITION: int(user_input[CONF_AUTO_OPEN_POSITION]),
+                CONF_ENABLE_AUTO_CLOSE: bool(user_input[CONF_ENABLE_AUTO_CLOSE]),
+                CONF_AUTO_CLOSE_TIME: user_input[CONF_AUTO_CLOSE_TIME],
+                CONF_ENABLE_SUN_TRACKING: bool(user_input[CONF_ENABLE_SUN_TRACKING]),
+                CONF_TRACKING_START_TIME: user_input[CONF_TRACKING_START_TIME],
+                CONF_TRACKING_END_TIME: user_input[CONF_TRACKING_END_TIME],
+            }
+            for day in self._selected_days:
+                weekly[day] = dict(day_override)
+            self._options[CONF_WEEKLY_SCHEDULE] = weekly
+            return self.async_create_entry(title="", data=self._options)
+
+        first_day = self._selected_days[0]
+        day_cfg = existing_weekly.get(first_day, {})
+
+        default_open_enabled = bool(
+            day_cfg.get(
+                CONF_ENABLE_AUTO_OPEN,
+                data.get(CONF_ENABLE_AUTO_OPEN, DEFAULT_ENABLE_AUTO_OPEN),
+            )
+        )
+        default_close_enabled = bool(
+            day_cfg.get(
+                CONF_ENABLE_AUTO_CLOSE,
+                data.get(CONF_ENABLE_AUTO_CLOSE, DEFAULT_ENABLE_AUTO_CLOSE),
+            )
+        )
+        default_tracking_enabled = bool(
+            day_cfg.get(
+                CONF_ENABLE_SUN_TRACKING,
+                data.get(CONF_ENABLE_SUN_TRACKING, DEFAULT_ENABLE_SUN_TRACKING),
+            )
+        )
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_ENABLE_AUTO_OPEN, default=default_open_enabled
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_AUTO_OPEN_TIME,
+                    default=day_cfg.get(
+                        CONF_AUTO_OPEN_TIME,
+                        data.get(CONF_AUTO_OPEN_TIME, DEFAULT_AUTO_OPEN_TIME),
+                    ),
+                ): selector.TimeSelector(),
+                vol.Optional(
+                    CONF_AUTO_OPEN_POSITION,
+                    default=int(
+                        day_cfg.get(
+                            CONF_AUTO_OPEN_POSITION,
+                            data.get(CONF_AUTO_OPEN_POSITION, DEFAULT_AUTO_OPEN_POSITION),
+                        )
+                    ),
+                ): selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=1,
+                        max=100,
+                        step=1,
+                        mode=selector.NumberSelectorMode.BOX,
+                    )
+                ),
+                vol.Optional(
+                    CONF_ENABLE_AUTO_CLOSE, default=default_close_enabled
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_AUTO_CLOSE_TIME,
+                    default=day_cfg.get(
+                        CONF_AUTO_CLOSE_TIME,
+                        data.get(CONF_AUTO_CLOSE_TIME, DEFAULT_AUTO_CLOSE_TIME),
+                    ),
+                ): selector.TimeSelector(),
+                vol.Optional(
+                    CONF_ENABLE_SUN_TRACKING, default=default_tracking_enabled
+                ): selector.BooleanSelector(),
+                vol.Optional(
+                    CONF_TRACKING_START_TIME,
+                    default=day_cfg.get(
+                        CONF_TRACKING_START_TIME,
+                        data.get(CONF_TRACKING_START_TIME, DEFAULT_TRACKING_START_TIME),
+                    ),
+                ): selector.TimeSelector(),
+                vol.Optional(
+                    CONF_TRACKING_END_TIME,
+                    default=day_cfg.get(
+                        CONF_TRACKING_END_TIME,
+                        data.get(CONF_TRACKING_END_TIME, DEFAULT_TRACKING_END_TIME),
+                    ),
+                ): selector.TimeSelector(),
+            }
+        )
+        days_label = ", ".join(WEEKDAY_LABELS[d] for d in self._selected_days)
+        return self.async_show_form(
+            step_id="weekly_schedule_days",
+            data_schema=schema,
+            description_placeholders={"days": days_label},
+        )
 
     async def async_step_tilt_control(self, user_input: dict[str, Any] | None = None) -> FlowResult:
         """Configure tilt and low-percentage interception."""

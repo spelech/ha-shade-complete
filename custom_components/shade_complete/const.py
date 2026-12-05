@@ -33,12 +33,26 @@ CONF_ENABLE_OVERRIDE_TIMEOUT = "enable_override_timeout"
 CONF_OVERRIDE_TIMEOUT_MINUTES = "override_timeout_minutes"
 
 # Automated Scheduled Closing & Opening
+WEEKDAYS: tuple[str, ...] = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+WEEKDAY_LABELS: dict[str, str] = {
+    "mon": "Monday",
+    "tue": "Tuesday",
+    "wed": "Wednesday",
+    "thu": "Thursday",
+    "fri": "Friday",
+    "sat": "Saturday",
+    "sun": "Sunday",
+}
+DEFAULT_WEEKDAYS: list[str] = list(WEEKDAYS)
+WEEKEND_DAYS: list[str] = ["sat", "sun"]
+
 CONF_ENABLE_AUTO_CLOSE = "enable_auto_close"
 CONF_AUTO_CLOSE_MODE = "auto_close_mode"
 AUTO_CLOSE_MODE_TIME = "time"
 AUTO_CLOSE_MODE_SUNSET = "sunset"
 CONF_AUTO_CLOSE_TIME = "auto_close_time"
 CONF_AUTO_CLOSE_SUNSET_OFFSET = "auto_close_sunset_offset"
+CONF_AUTO_CLOSE_DAYS = "auto_close_days"
 
 CONF_ENABLE_AUTO_OPEN = "enable_auto_open"
 CONF_AUTO_OPEN_MODE = "auto_open_mode"
@@ -47,6 +61,10 @@ AUTO_OPEN_MODE_SUNRISE = "sunrise"
 CONF_AUTO_OPEN_TIME = "auto_open_time"
 CONF_AUTO_OPEN_SUNRISE_OFFSET = "auto_open_sunrise_offset"
 CONF_AUTO_OPEN_POSITION = "auto_open_position"
+CONF_AUTO_OPEN_DAYS = "auto_open_days"
+
+CONF_TRACKING_DAYS = "tracking_days"
+CONF_WEEKLY_SCHEDULE = "weekly_schedule"
 
 # Adaptive Battery Calibration
 CONF_BATTERY_SENSOR = "battery_sensor"

@@ -201,3 +201,96 @@ def test_schedule_engine_position_boundary_conditions():
 
     # At None (unknown physical state): should trigger open as a safe default
     assert engine.should_trigger_open(current_dt=dt, current_position=None) is True
+
+
+def test_schedule_engine_active_days_filtering():
+    """Test auto-open, auto-close, and tracking respect weekday filtering."""
+    engine = ScheduleClosingEngine(
+        open_enabled=True,
+        open_target_time="08:00:00",
+        auto_open_days=["mon", "tue", "wed", "thu", "fri"],
+        close_enabled=True,
+        close_time="21:30:00",
+        auto_close_days=["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+        tracking_enabled=True,
+        tracking_days=["mon", "tue", "wed", "thu", "fri"],
+        tracking_start_time="08:00:00",
+        tracking_end_time="20:00:00",
+    )
+
+    # Friday 2026-12-04 08:00:00 -> open and tracking active
+    fri = datetime(2026, 12, 4, 8, 0, 0)
+    assert engine.should_trigger_open(current_dt=fri, current_position=0) is True
+    assert engine.get_tracking_schedule(fri)[0] is True
+
+    # Saturday 2026-12-05 08:00:00 -> open and tracking disabled, close still active
+    sat_morning = datetime(2026, 12, 5, 8, 0, 0)
+    assert engine.should_trigger_open(current_dt=sat_morning, current_position=0) is False
+    assert engine.get_tracking_schedule(sat_morning)[0] is False
+
+    sat_night = datetime(2026, 12, 5, 21, 30, 0)
+    assert engine.should_trigger_close(current_dt=sat_night, is_closed=False) is True
+
+
+def test_schedule_engine_weekly_schedule_overrides():
+    """Test per-day weekly_schedule overrides for weekend sleep-in."""
+    engine = ScheduleClosingEngine(
+        open_enabled=True,
+        open_target_time="07:30:00",
+        open_position=100,
+        close_enabled=True,
+        close_time="21:30:00",
+        tracking_enabled=True,
+        tracking_start_time="08:00:00",
+        tracking_end_time="20:00:00",
+        weekly_schedule={
+            "sat": {
+                "enable_auto_open": True,
+                "auto_open_time": "10:30:00",
+                "auto_open_position": 60,
+                "enable_auto_close": True,
+                "auto_close_time": "22:30:00",
+                "enable_sun_tracking": True,
+                "tracking_start_time": "10:30:00",
+                "tracking_end_time": "20:00:00",
+            },
+            "sun": {
+                "enable_auto_open": False,
+                "enable_sun_tracking": False,
+            },
+        },
+    )
+
+    # Saturday 08:00 AM -> must NOT open at 08:00, tracking starts at 10:30
+    sat_8am = datetime(2026, 12, 5, 8, 0, 0)
+    assert engine.should_trigger_open(current_dt=sat_8am, current_position=0) is False
+    t_enabled, t_start, t_end = engine.get_tracking_schedule(sat_8am)
+    assert t_enabled is True
+    assert t_start.hour == 10 and t_start.minute == 30
+    assert t_end.hour == 20
+    assert engine.get_open_position(sat_8am) == 60
+
+    # Saturday 10:30 AM -> triggers open to 60%
+    sat_1030am = datetime(2026, 12, 5, 10, 30, 0)
+    assert engine.should_trigger_open(current_dt=sat_1030am, current_position=0) is True
+
+    # Saturday 21:30 -> does NOT close yet (overridden to 22:30)
+    sat_2130 = datetime(2026, 12, 5, 21, 30, 0)
+    assert engine.should_trigger_close(current_dt=sat_2130, is_closed=False) is False
+    sat_2230 = datetime(2026, 12, 5, 22, 30, 0)
+    assert engine.should_trigger_close(current_dt=sat_2230, is_closed=False) is True
+
+    # Sunday -> auto-open and sun tracking both disabled
+    sun_noon = datetime(2026, 12, 6, 12, 0, 0)
+    assert engine.should_trigger_open(current_dt=sun_noon, current_position=0) is False
+    assert engine.get_tracking_schedule(sun_noon)[0] is False
+
+
+def test_schedule_engine_global_tracking_disabled_not_overridden():
+    """Test global tracking_enabled=False cannot be enabled by per-day override."""
+    engine = ScheduleClosingEngine(
+        tracking_enabled=False,
+        weekly_schedule={"sat": {"enable_sun_tracking": True}},
+    )
+    sat = datetime(2026, 12, 5, 12, 0, 0)
+    assert engine.get_tracking_schedule(sat)[0] is False
