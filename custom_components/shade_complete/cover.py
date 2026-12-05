@@ -46,9 +46,11 @@ from .const import (
     ATTR_TRACKING_STATUS,
     ATTR_WEATHER_CONDITION,
     ATTR_WINDOW_AZIMUTH,
+    CONF_AUTO_CLOSE_DAYS,
     CONF_AUTO_CLOSE_MODE,
     CONF_AUTO_CLOSE_SUNSET_OFFSET,
     CONF_AUTO_CLOSE_TIME,
+    CONF_AUTO_OPEN_DAYS,
     CONF_AUTO_OPEN_MODE,
     CONF_AUTO_OPEN_POSITION,
     CONF_AUTO_OPEN_SUNRISE_OFFSET,
@@ -71,10 +73,12 @@ from .const import (
     CONF_TARGET_COVER,
     CONF_TARGET_COVERS,
     CONF_TILT_INTERCEPT_THRESHOLD,
+    CONF_TRACKING_DAYS,
     CONF_TRACKING_END_TIME,
     CONF_TRACKING_START_TIME,
     CONF_TRAVEL_TIME_SECONDS,
     CONF_WEATHER_ENTITY,
+    CONF_WEEKLY_SCHEDULE,
     CONF_WINDOW_DIRECTION,
     DEFAULT_AUTO_CLOSE_SUNSET_OFFSET,
     DEFAULT_AUTO_CLOSE_TIME,
@@ -98,11 +102,14 @@ from .const import (
     DEFAULT_TRACKING_END_TIME,
     DEFAULT_TRACKING_START_TIME,
     DEFAULT_TRAVEL_TIME_SECONDS,
+    DEFAULT_WEEKDAYS,
     DEFAULT_WINDOW_DIRECTION,
     DOMAIN,
     MODE_GROUP,
     MODE_SMART_SHADE,
     MODE_TILT_ONLY,
+    WEEKDAY_LABELS,
+    WEEKDAYS,
 )
 from .device import async_get_device_info_for_target, async_set_entity_hidden_state
 from .engine.schedule_engine import ScheduleClosingEngine
@@ -189,6 +196,7 @@ class BaseShadeCover(CoverEntity):
             sunset_offset_minutes=int(
                 self._config.get(CONF_AUTO_CLOSE_SUNSET_OFFSET, DEFAULT_AUTO_CLOSE_SUNSET_OFFSET)
             ),
+            auto_close_days=self._config.get(CONF_AUTO_CLOSE_DAYS, DEFAULT_WEEKDAYS),
             open_enabled=self._config.get(CONF_ENABLE_AUTO_OPEN, DEFAULT_ENABLE_AUTO_OPEN),
             open_mode=self._config.get(CONF_AUTO_OPEN_MODE, "time"),
             open_time=self._config.get(CONF_AUTO_OPEN_TIME, DEFAULT_AUTO_OPEN_TIME),
@@ -198,6 +206,16 @@ class BaseShadeCover(CoverEntity):
             open_position=int(
                 self._config.get(CONF_AUTO_OPEN_POSITION, DEFAULT_AUTO_OPEN_POSITION)
             ),
+            auto_open_days=self._config.get(CONF_AUTO_OPEN_DAYS, DEFAULT_WEEKDAYS),
+            tracking_enabled=bool(
+                self._config.get(CONF_ENABLE_SUN_TRACKING, DEFAULT_ENABLE_SUN_TRACKING)
+            ),
+            tracking_days=self._config.get(CONF_TRACKING_DAYS, DEFAULT_WEEKDAYS),
+            tracking_start_time=self._config.get(
+                CONF_TRACKING_START_TIME, DEFAULT_TRACKING_START_TIME
+            ),
+            tracking_end_time=self._config.get(CONF_TRACKING_END_TIME, DEFAULT_TRACKING_END_TIME),
+            weekly_schedule=self._config.get(CONF_WEEKLY_SCHEDULE),
         )
 
     @property
@@ -501,7 +519,7 @@ class BaseShadeCover(CoverEntity):
         if self._matches_service_target(target):
             _LOGGER.info("Manual trigger auto-open requested for %s", self.name)
             self._inactive_reason = "Service triggered open"
-            await self._async_command_move(self._schedule_engine.open_position)
+            await self._async_command_move(self._schedule_engine.get_open_position(dt_util.now()))
 
     async def _async_initial_update(self, event: Any = None) -> None:
         """Synchronize baseline state after HA starts."""
@@ -671,7 +689,7 @@ class BaseShadeCover(CoverEntity):
             if self._override_unsub:
                 self._override_unsub()
                 self._override_unsub = None
-            await self._async_command_move(self._schedule_engine.open_position)
+            await self._async_command_move(self._schedule_engine.get_open_position(now))
             return
 
         # 3. Re-evaluate sun tracking
@@ -679,9 +697,15 @@ class BaseShadeCover(CoverEntity):
 
     async def _async_evaluate_sun_tracking(self) -> None:
         """Run the pure SunTrackingEngine against current sensor state."""
-        if not self._config.get(CONF_ENABLE_SUN_TRACKING, DEFAULT_ENABLE_SUN_TRACKING):
+        now_dt = dt_util.now()
+        tracking_enabled, start_t, end_t = self._schedule_engine.get_tracking_schedule(now_dt)
+        if not tracking_enabled:
             self._tracking_active = False
-            self._inactive_reason = "Sun tracking disabled"
+            if not self._config.get(CONF_ENABLE_SUN_TRACKING, DEFAULT_ENABLE_SUN_TRACKING):
+                self._inactive_reason = "Sun tracking disabled"
+            else:
+                day_label = WEEKDAY_LABELS.get(WEEKDAYS[now_dt.weekday()], "today")
+                self._inactive_reason = f"Sun tracking disabled for {day_label}"
             self._target_position = None
             self.async_write_ha_state()
             return
@@ -712,13 +736,7 @@ class BaseShadeCover(CoverEntity):
                 except (ValueError, TypeError):
                     cloud_coverage = None
 
-        now_time = dt_util.now().time()
-        start_t = dt_util.parse_time(
-            self._config.get(CONF_TRACKING_START_TIME, DEFAULT_TRACKING_START_TIME)
-        ) or dt_util.parse_time("08:00:00")
-        end_t = dt_util.parse_time(
-            self._config.get(CONF_TRACKING_END_TIME, DEFAULT_TRACKING_END_TIME)
-        ) or dt_util.parse_time("21:00:00")
+        now_time = now_dt.time()
 
         try:
             cloud_thresh = float(

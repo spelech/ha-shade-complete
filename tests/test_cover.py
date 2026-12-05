@@ -1557,3 +1557,75 @@ async def test_group_shade_delayed_member_update_matching_target_not_override(
 
     assert group._is_manual_override is False
     assert group._last_member_positions["cover.shade_2"] == 50
+
+
+async def test_weekend_schedule_prevents_8am_opening_for_shade_and_group(
+    mock_hass,
+    mock_config_entry,
+):
+    """Test that weekend weekly_schedule prevents 8am auto-open and sun tracking."""
+    from datetime import datetime
+    from unittest.mock import patch
+
+    mock_config_entry.data.update(
+        {
+            "enable_auto_open": True,
+            "auto_open_time": "07:30:00",
+            "auto_open_position": 100,
+            "enable_sun_tracking": True,
+            "tracking_start_time": "08:00:00",
+            "tracking_end_time": "21:00:00",
+            "window_direction": "S",
+            "azimuth_tolerance": 60.0,
+            "elevation_low_threshold": 5.0,
+            "elevation_high_threshold": 40.0,
+            "weekly_schedule": {
+                "sat": {
+                    "enable_auto_open": False,
+                    "enable_sun_tracking": True,
+                    "tracking_start_time": "10:30:00",
+                    "tracking_end_time": "21:00:00",
+                },
+                "sun": {
+                    "enable_auto_open": False,
+                    "enable_sun_tracking": False,
+                },
+            },
+        }
+    )
+
+    shade = SmartTrackingShadeCover(
+        mock_hass, mock_config_entry, "cover.bedroom_motor", "Bedroom Shade"
+    )
+    shade._current_position = 0
+    shade._async_command_move = AsyncMock()
+    shade.async_write_ha_state = MagicMock()
+
+    sun_state = MagicMock()
+    sun_state.state = "above_horizon"
+    sun_state.attributes = {"azimuth": 180.0, "elevation": 25.0}
+    mock_hass.states.get.side_effect = lambda eid: sun_state if eid == "sun.sun" else None
+
+    sat_8am = datetime(2026, 12, 5, 8, 0, 0)
+    with patch("custom_components.shade_complete.cover.dt_util.now", return_value=sat_8am):
+        await shade._async_periodic_check(sat_8am)
+
+    assert not shade._async_command_move.called
+    assert shade._tracking_active is False
+    assert shade._inactive_reason.startswith("Outside tracking hours")
+
+    # Also test a synchronized group on Sunday (sun tracking disabled for Sunday)
+    group = GroupShadeCover(
+        mock_hass, mock_config_entry, ["cover.shade_1", "cover.shade_2"], "Bedroom Group"
+    )
+    group._current_position = 0
+    group._async_command_move = AsyncMock()
+    group.async_write_ha_state = MagicMock()
+
+    sun_8am = datetime(2026, 12, 6, 8, 0, 0)
+    with patch("custom_components.shade_complete.cover.dt_util.now", return_value=sun_8am):
+        await group._async_periodic_check(sun_8am)
+
+    assert not group._async_command_move.called
+    assert group._tracking_active is False
+    assert group._inactive_reason == "Sun tracking disabled for Sunday"

@@ -330,3 +330,97 @@ async def test_options_flow_create_tilt_entity(mock_hass):
     res = await options_flow.async_step_tilt_control({"create_tilt_entity": True})
     assert res["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
     assert res["data"]["create_tilt_entity"] is True
+
+
+async def test_options_flow_weekly_schedule(mock_hass):
+    """Test configuring and clearing per-day weekly schedule overrides."""
+    entry = MagicMock(spec=ConfigEntry)
+    entry.data = {
+        CONF_MODE: MODE_SMART_SHADE,
+        CONF_NAME: "Bedroom Shade",
+        CONF_TARGET_COVER: "cover.bedroom_motor",
+    }
+    entry.options = {}
+
+    options_flow = ShadeCompleteOptionsFlow(entry)
+    options_flow.hass = mock_hass
+
+    # Menu includes weekly_schedule
+    menu = await options_flow.async_step_init()
+    assert "weekly_schedule" in menu["menu_options"]
+
+    # Step 1: validation error if no days selected
+    err_form = await options_flow.async_step_weekly_schedule({"days": [], "action": "configure"})
+    assert err_form["type"] == data_entry_flow.FlowResultType.FORM
+    assert err_form["errors"]["days"] == "no_days_selected"
+
+    # Step 1 -> Step 2: select Saturday & Sunday
+    day_form = await options_flow.async_step_weekly_schedule(
+        {"days": ["sat", "sun"], "action": "configure"}
+    )
+    assert day_form["type"] == data_entry_flow.FlowResultType.FORM
+    assert day_form["step_id"] == "weekly_schedule_days"
+
+    # Submit weekend schedule override
+    res = await options_flow.async_step_weekly_schedule_days(
+        {
+            "enable_auto_open": False,
+            "auto_open_time": "10:30:00",
+            "auto_open_position": 80,
+            "enable_auto_close": True,
+            "auto_close_time": "22:00:00",
+            "enable_sun_tracking": True,
+            "tracking_start_time": "10:30:00",
+            "tracking_end_time": "20:00:00",
+        }
+    )
+    assert res["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    weekly = res["data"]["weekly_schedule"]
+    assert set(weekly.keys()) == {"sat", "sun"}
+    assert weekly["sat"]["enable_auto_open"] is False
+    assert weekly["sun"]["tracking_start_time"] == "10:30:00"
+
+    # Clear Saturday override
+    entry.options = res["data"]
+    clear_flow = ShadeCompleteOptionsFlow(entry)
+    clear_flow.hass = mock_hass
+    res_clear = await clear_flow.async_step_weekly_schedule({"days": ["sat"], "action": "clear"})
+    assert res_clear["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert "sat" not in res_clear["data"]["weekly_schedule"]
+    assert "sun" in res_clear["data"]["weekly_schedule"]
+
+
+async def test_options_flow_group_weekly_schedule(mock_hass):
+    """Test weekly_schedule is available and works for group entries."""
+    entry = MagicMock(spec=ConfigEntry)
+    entry.data = {
+        CONF_MODE: MODE_GROUP,
+        CONF_NAME: "Bedroom Group",
+        CONF_TARGET_COVERS: ["cover.left", "cover.right"],
+    }
+    entry.options = {}
+
+    options_flow = ShadeCompleteOptionsFlow(entry)
+    options_flow.hass = mock_hass
+
+    menu = await options_flow.async_step_init()
+    assert "weekly_schedule" in menu["menu_options"]
+
+    day_form = await options_flow.async_step_weekly_schedule(
+        {"days": ["sat", "sun"], "action": "configure"}
+    )
+    assert day_form["step_id"] == "weekly_schedule_days"
+    res = await options_flow.async_step_weekly_schedule_days(
+        {
+            "enable_auto_open": True,
+            "auto_open_time": "11:00:00",
+            "auto_open_position": 100,
+            "enable_auto_close": True,
+            "auto_close_time": "21:30:00",
+            "enable_sun_tracking": False,
+            "tracking_start_time": "11:00:00",
+            "tracking_end_time": "21:00:00",
+        }
+    )
+    assert res["type"] == data_entry_flow.FlowResultType.CREATE_ENTRY
+    assert res["data"]["weekly_schedule"]["sat"]["enable_sun_tracking"] is False
