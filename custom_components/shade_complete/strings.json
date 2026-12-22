@@ -419,6 +419,34 @@
           "description": "The reading corresponding to 100% battery (voltage or raw value)."
         }
       }
+    },
+    "pause": {
+      "name": "Pause Automation",
+      "description": "Pause all Shade Complete automation indefinitely, for a duration, or until a specific date and time.",
+      "fields": {
+        "entity_id": {
+          "name": "Shade or Pause Switch Entity",
+          "description": "The Smart Shade cover or Automation Paused switch entity ID(s) to pause."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Optional duration to pause automation before automatically resuming."
+        },
+        "until": {
+          "name": "Pause Until",
+          "description": "Optional date and time to pause automation until."
+        }
+      }
+    },
+    "resume": {
+      "name": "Resume Automation",
+      "description": "Clear any active automation pause.",
+      "fields": {
+        "entity_id": {
+          "name": "Shade or Pause Switch Entity",
+          "description": "The Smart Shade cover or Automation Paused switch entity ID(s) to resume."
+        }
+      }
     }
   }
 }

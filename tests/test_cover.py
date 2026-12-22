@@ -1629,3 +1629,54 @@ async def test_weekend_schedule_prevents_8am_opening_for_shade_and_group(
     assert not group._async_command_move.called
     assert group._tracking_active is False
     assert group._inactive_reason == "Sun tracking disabled for Sunday"
+
+
+async def test_pause_suppresses_automation_but_allows_manual_and_waits_on_resume(
+    mock_hass, mock_config_entry
+):
+    """Pausing blocks sun tracking & scheduled open/close, allows manual, and waits on resume."""
+    from datetime import datetime
+
+    from custom_components.shade_complete.const import ATTR_PAUSE_UNTIL, ATTR_PAUSED
+    from custom_components.shade_complete.pause import get_or_create_pause_controller
+
+    ctrl = get_or_create_pause_controller(mock_hass, mock_config_entry.entry_id)
+
+    shade = SmartTrackingShadeCover(
+        mock_hass, mock_config_entry, "cover.bedroom_motor", "Bedroom Shade"
+    )
+    shade.entity_id = "cover.bedroom_shade"
+    shade._current_position = 0
+    shade._async_command_move = AsyncMock()
+    shade.async_write_ha_state = MagicMock()
+
+    sun_state = MagicMock()
+    sun_state.state = "above_horizon"
+    sun_state.attributes = {"azimuth": 180.0, "elevation": 25.0}
+    mock_hass.states.get.side_effect = lambda eid: sun_state if eid == "sun.sun" else None
+
+    await ctrl.async_pause()
+
+    # Periodic check while paused: no scheduled open/close, no sun tracking move
+    mon_10am = datetime(2026, 12, 7, 10, 0, 0)
+    with patch("custom_components.shade_complete.cover.dt_util.now", return_value=mon_10am):
+        await shade._async_periodic_check(mon_10am)
+
+    assert not shade._async_command_move.called
+    assert shade._tracking_active is False
+    assert shade._inactive_reason == "Automation paused"
+
+    attrs = shade.extra_state_attributes
+    assert attrs[ATTR_PAUSED] is True
+    assert attrs[ATTR_PAUSE_UNTIL] is None
+    assert attrs["tracking_status"] == "Paused"
+
+    # Manual cover commands still pass through while paused
+    await shade.async_set_cover_position(position=50)
+    shade._async_command_move.assert_called_once_with(50)
+
+    # Resume does NOT immediately move the shade
+    shade._async_command_move.reset_mock()
+    await ctrl.async_resume()
+    assert not shade._async_command_move.called
+    assert shade.extra_state_attributes[ATTR_PAUSED] is False

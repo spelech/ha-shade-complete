@@ -39,6 +39,8 @@ from .const import (
     ATTR_IS_MOVING,
     ATTR_LAST_COMMAND_TIME,
     ATTR_MANUAL_OVERRIDE,
+    ATTR_PAUSE_UNTIL,
+    ATTR_PAUSED,
     ATTR_PROXIED_ENTITY,
     ATTR_SOLAR_AZIMUTH,
     ATTR_SOLAR_ELEVATION,
@@ -114,6 +116,7 @@ from .const import (
 from .device import async_get_device_info_for_target, async_set_entity_hidden_state
 from .engine.schedule_engine import ScheduleClosingEngine
 from .engine.sun_engine import SunTrackingEngine
+from .pause import PauseController, get_pause_controller, register_entity_entry
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -354,10 +357,15 @@ class BaseShadeCover(CoverEntity):
         win_dir = self._config.get(CONF_WINDOW_DIRECTION, DEFAULT_WINDOW_DIRECTION)
         win_azim = SunTrackingEngine.parse_window_azimuth(win_dir)
 
+        is_paused = self._is_paused
+        pause_until = self._pause_controller.pause_until if self._pause_controller else None
+
         is_tracking_enabled = bool(
             self._config.get(CONF_ENABLE_SUN_TRACKING, DEFAULT_ENABLE_SUN_TRACKING)
         )
-        if not is_tracking_enabled:
+        if is_paused:
+            tracking_status = "Paused"
+        elif not is_tracking_enabled:
             tracking_status = "Disabled"
         elif self._tracking_active:
             tracking_status = "Active"
@@ -384,6 +392,8 @@ class BaseShadeCover(CoverEntity):
             ATTR_INACTIVE_REASON: self._inactive_reason,
             ATTR_TARGET_POSITION: self._target_position,
             ATTR_MANUAL_OVERRIDE: self._is_manual_override,
+            ATTR_PAUSED: is_paused,
+            ATTR_PAUSE_UNTIL: pause_until.isoformat() if pause_until is not None else None,
             ATTR_IS_MOVING: self._is_moving,
             ATTR_LAST_COMMAND_TIME: (
                 self._last_command_time.isoformat() if self._last_command_time else None
@@ -493,6 +503,43 @@ class BaseShadeCover(CoverEntity):
         # Hide underlying physical shade(s) from UI and voice assistants if enabled
         if self._config.get(CONF_HIDE_UNDERLYING, DEFAULT_HIDE_UNDERLYING):
             async_set_entity_hidden_state(self.hass, self._hiding_target, hidden=True)
+
+        register_entity_entry(self.hass, self.entity_id, self._config_entry.entry_id)
+        if (ctrl := self._pause_controller) is not None:
+            self.async_on_remove(ctrl.add_listener(self._handle_pause_state_changed))
+
+    @property
+    def _pause_controller(self) -> PauseController | None:
+        """Return the PauseController for this config entry, if any."""
+        if self.hass is None:
+            return None
+        return get_pause_controller(self.hass, self._config_entry.entry_id)
+
+    @property
+    def _is_paused(self) -> bool:
+        """Return True if automation is currently paused for this entry."""
+        ctrl = self._pause_controller
+        return ctrl.is_paused if ctrl is not None else False
+
+    def _paused_reason(self) -> str:
+        """Return a human-readable inactive reason while paused."""
+        ctrl = self._pause_controller
+        if ctrl is not None and ctrl.pause_until is not None:
+            local_until = dt_util.as_local(ctrl.pause_until)
+            return f"Automation paused until {local_until.strftime('%H:%M')}"
+        return "Automation paused"
+
+    @callback
+    def _handle_pause_state_changed(self) -> None:
+        """Update cover state attributes when pause state changes without moving."""
+        if self._is_paused:
+            self._tracking_active = False
+            self._inactive_reason = self._paused_reason()
+            self._target_position = None
+        elif self._inactive_reason.startswith("Automation paused"):
+            self._inactive_reason = "Resumed; awaiting next check"
+        if self.hass is not None and getattr(self, "entity_id", None):
+            self.async_write_ha_state()
 
     async def async_will_remove_from_hass(self) -> None:
         """Restore underlying cover visibility upon removal."""
@@ -664,6 +711,10 @@ class BaseShadeCover(CoverEntity):
 
     async def _async_periodic_check(self, now: datetime) -> None:
         """Periodic check for scheduled auto-closing, auto-opening, and sun updates."""
+        if self._is_paused:
+            await self._async_evaluate_sun_tracking()
+            return
+
         # 1. Evaluate scheduled closing
         if self._schedule_engine.should_trigger_close(
             current_dt=now,
@@ -697,6 +748,13 @@ class BaseShadeCover(CoverEntity):
 
     async def _async_evaluate_sun_tracking(self) -> None:
         """Run the pure SunTrackingEngine against current sensor state."""
+        if self._is_paused:
+            self._tracking_active = False
+            self._inactive_reason = self._paused_reason()
+            self._target_position = None
+            self.async_write_ha_state()
+            return
+
         now_dt = dt_util.now()
         tracking_enabled, start_t, end_t = self._schedule_engine.get_tracking_schedule(now_dt)
         if not tracking_enabled:
