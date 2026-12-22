@@ -68,3 +68,45 @@ trigger_auto_open:
         entity:
           domain: cover
           multiple: true
+
+pause:
+  name: Pause Automation
+  description: Pause all Shade Complete automation (sun tracking, auto-open, auto-close) indefinitely, for a duration, or until a specific date and time.
+  fields:
+    entity_id:
+      name: Shade or Pause Switch Entity
+      description: The Smart Shade cover or Automation Paused switch entity ID(s) to pause.
+      required: true
+      selector:
+        entity:
+          domain:
+            - cover
+            - switch
+          multiple: true
+    duration:
+      name: Duration
+      description: Optional duration to pause automation before automatically resuming.
+      required: false
+      selector:
+        duration:
+    until:
+      name: Pause Until
+      description: Optional date and time to pause automation until before automatically resuming.
+      required: false
+      selector:
+        datetime:
+
+resume:
+  name: Resume Automation
+  description: Clear any active automation pause so normal sun tracking and scheduled actions resume on the next evaluation.
+  fields:
+    entity_id:
+      name: Shade or Pause Switch Entity
+      description: The Smart Shade cover or Automation Paused switch entity ID(s) to resume.
+      required: true
+      selector:
+        entity:
+          domain:
+            - cover
+            - switch
+          multiple: true

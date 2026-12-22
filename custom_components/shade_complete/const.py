@@ -154,7 +154,9 @@ WEATHER_POOR_CONDITIONS = {
 
 # Services
 SERVICE_CALIBRATE_BATTERY = "calibrate_battery"
+SERVICE_PAUSE = "pause"
 SERVICE_RESET_OVERRIDE = "reset_manual_override"
+SERVICE_RESUME = "resume"
 SERVICE_TRIGGER_AUTO_CLOSE = "trigger_auto_close"
 SERVICE_TRIGGER_AUTO_OPEN = "trigger_auto_open"
 
@@ -164,6 +166,9 @@ ATTR_TRACKING_STATUS = "tracking_status"
 ATTR_INACTIVE_REASON = "inactive_reason"
 ATTR_TARGET_POSITION = "target_position"
 ATTR_MANUAL_OVERRIDE = "manual_override"
+ATTR_PAUSED = "paused"
+ATTR_PAUSE_UNTIL = "pause_until"
+ATTR_REMAINING_SECONDS = "remaining_seconds"
 ATTR_IS_MOVING = "is_moving"
 ATTR_LAST_COMMAND_TIME = "last_command_time"
 ATTR_SOLAR_ELEVATION = "solar_elevation"
