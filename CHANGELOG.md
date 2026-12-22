@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-21
+
+### Added
+- **Indefinite & Timed Automation Pause**:
+  - Added an `Automation Paused` `switch` entity (`RestoreEntity`) per smart shade and synchronized shade group, co-located on the device card (skipped for `tilt_only` entries).
+  - Added `shade_complete.pause` (supporting indefinite pause, `duration`, or `until` datetime with local-to-UTC normalization) and `shade_complete.resume` services targeting `cover` or `switch` entities.
+  - Suppressed sun tracking, scheduled auto-open, and scheduled auto-close while paused, while allowing manual cover commands to pass through unaffected; resuming waits for the next periodic or scheduled evaluation without moving immediately.
+  - Exposed `paused` and `pause_until` state attributes on cover entities.
+
 ## [1.3.0] - 2026-12-04
 
 ### Added
