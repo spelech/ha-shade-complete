@@ -82,7 +82,6 @@ class ShadePauseSwitch(SwitchEntity, RestoreEntity):
         self._target_cover = target_cover
         self._attr_name = f"{name} Automation Paused"
         self._attr_unique_id = f"{config_entry.entry_id}_pause"
-        self._unsub_listener: Any = None
 
     @property
     def icon(self) -> str:
@@ -131,14 +130,7 @@ class ShadePauseSwitch(SwitchEntity, RestoreEntity):
             pause_until_iso = last_state.attributes.get(ATTR_PAUSE_UNTIL)
             await self._controller.async_restore(was_paused, pause_until_iso)
 
-        self._unsub_listener = self._controller.add_listener(self._handle_controller_update)
-
-    async def async_will_remove_from_hass(self) -> None:
-        """Unsubscribe from controller updates on removal."""
-        if self._unsub_listener is not None:
-            self._unsub_listener()
-            self._unsub_listener = None
-        await super().async_will_remove_from_hass()
+        self.async_on_remove(self._controller.add_listener(self._handle_controller_update))
 
     @callback
     def _handle_controller_update(self) -> None:

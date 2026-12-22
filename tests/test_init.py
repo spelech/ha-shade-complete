@@ -1,6 +1,6 @@
 """Unit tests for integration setup, unload, and custom services."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -151,6 +151,31 @@ async def test_pause_and_resume_services(mock_hass):
         MagicMock(data={"entity_id": ["switch.office_shade_automation_paused"]})
     )
     assert ctrl.is_paused is False
+
+    # Naive until datetime is interpreted in DEFAULT_TIME_ZONE before converting to UTC
+    tz_minus_6 = timezone(timedelta(hours=-6))
+    now_utc = datetime(2026, 12, 21, 18, 0, tzinfo=UTC)
+    naive_until = datetime(2026, 12, 21, 14, 0)  # 14:00 UTC-6 == 20:00 UTC
+    with (
+        patch("custom_components.shade_complete.__init__.dt_util.DEFAULT_TIME_ZONE", tz_minus_6),
+        patch("custom_components.shade_complete.pause.dt_util.utcnow", return_value=now_utc),
+        patch("custom_components.shade_complete.pause.async_call_later"),
+    ):
+        await handler_map[SERVICE_PAUSE](
+            MagicMock(data={"entity_id": ["cover.office_shade"], "until": naive_until})
+        )
+        assert ctrl.pause_until == datetime(2026, 12, 21, 20, 0, tzinfo=UTC)
+
+    # Aware until datetime preserves its explicit timezone
+    aware_until = datetime(2026, 12, 21, 21, 30, tzinfo=UTC)
+    with (
+        patch("custom_components.shade_complete.pause.dt_util.utcnow", return_value=now_utc),
+        patch("custom_components.shade_complete.pause.async_call_later"),
+    ):
+        await handler_map[SERVICE_PAUSE](
+            MagicMock(data={"entity_id": ["cover.office_shade"], "until": aware_until})
+        )
+        assert ctrl.pause_until == aware_until
 
     # Conflicting duration and until raises ServiceValidationError
     with pytest.raises(ServiceValidationError):

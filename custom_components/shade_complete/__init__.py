@@ -14,7 +14,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_MODE,
     DOMAIN,
+    MODE_SMART_SHADE,
+    MODE_TILT_ONLY,
     SERVICE_CALIBRATE_BATTERY,
     SERVICE_PAUSE,
     SERVICE_RESET_OVERRIDE,
@@ -138,6 +141,8 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             raise ServiceValidationError("Specify either duration or until, not both")
 
         if until is not None:
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
             until = dt_util.as_utc(until)
 
         seen_entries: set[str] = set()
@@ -212,7 +217,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Shade Complete from a config entry."""
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = entry.data
-    get_or_create_pause_controller(hass, entry.entry_id)
+    merged = {**entry.data, **entry.options}
+    if merged.get(CONF_MODE, MODE_SMART_SHADE) != MODE_TILT_ONLY:
+        get_or_create_pause_controller(hass, entry.entry_id)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
