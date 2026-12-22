@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0](https://github.com/spelech/ha-shade-complete/compare/v1.3.0...v1.4.0) (2026-12-22)
+
+
+### Features
+
+* add indefinite and timed automation pause switch and services ([#9](https://github.com/spelech/ha-shade-complete/issues/9)) ([de6a22b](https://github.com/spelech/ha-shade-complete/commit/de6a22bb4b4e729417e511ce8b51a0a423d5a34d))
+
 ## [1.3.0] - 2026-12-04
 
 ### Added
